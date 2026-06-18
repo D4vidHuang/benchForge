@@ -1,0 +1,37 @@
+# ---------------------------------------------------------------------------
+# benchForge .gitignore
+# ---------------------------------------------------------------------------
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Virtual envs (login-node uv .venv)
+.venv/
+venv/
+env/.venv/
+
+# Per-user, machine-specific DAIC overrides (scratch path, account, gres, qos,
+# sandbox mode) — NEVER commit; written by daic_autodetect.sh / sandbox_probe.sh.
+.benchforge.env
+
+# Apptainer/Singularity images are pulled to scratch, never committed.
+*.sif
+*.simg
+
+# Local scratch / run outputs (manifests, samples, results, assembled publish dir).
+/scratch/
+publish/
+*.log
+
+# OS / editor cruft
+.DS_Store
+.idea/
+.vscode/
+*.swp

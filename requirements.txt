@@ -1,0 +1,43 @@
+# benchForge login/controller dependencies.
+#
+# AUTHORED ON macOS; EXECUTION TARGET = Linux + CUDA + SLURM on TU Delft DAIC
+# (RTX Pro 6000, 96 GB, NVIDIA Blackwell sm_120). These deps run ONLY on the
+# login/staging/controller node and the CPU scoring array driver — never the
+# GPU generate path's heavy internals.
+#
+# CRITICAL DECOUPLE (LOCKED): vLLM and every per-benchmark OFFICIAL harness
+# (evalplus, livecodebench, cruxeval, + the opt-in Tier-A-extended ones) are
+# NOT pip dependencies. They are frozen, git-SHA-pinned, INSIDE apptainer SIFs:
+#   * GPU serving SIF .... nvcr.io/nvidia/vllm:25.09-py3 (PRIMARY, sm_120,
+#                          vLLM 0.10.1.1 / CUDA13; DAIC-UNVERIFIED until smoke)
+#       fallback ......... vllm/vllm-openai:latest (stock >=0.13.x, cu129/130)
+#   * CPU scoring SIF .... one per benchmark family (pinned python + harness@SHA)
+# The harnesses talk to vLLM as thin OpenAI clients; the controller here only
+# needs `openai` to drive that endpoint and `huggingface_hub`/`datasets`/
+# `pyarrow` to stage inputs and publish the results dataset + leaderboard.
+#
+# Offline policy: ALL internet I/O (model + dataset download, SIF pulls, gated
+# fetch, Hub upload) happens ONLY on login/staging nodes. Compute nodes run with
+# HF_HUB_OFFLINE=1 / TRANSFORMERS_OFFLINE=1 against staged scratch files, so no
+# network library is needed there beyond the in-cluster OpenAI HTTP client.
+
+# --- Hub staging + publish (login/staging node only) ---
+huggingface_hub>=0.25   # snapshot_download, HfApi().upload_large_folder(num_workers=16)
+datasets>=2.20          # staged benchmark dataset pulls + load_dataset() in the Space
+
+# --- per-sample Parquet results + aggregate leaderboard tables ---
+pyarrow>=15             # Hive-partitioned Parquet write/read (data/benchmark=/model=)
+
+# --- config / utils ---
+pyyaml>=6               # configs/*.yaml load + ${ENV_VAR} interpolation
+
+# --- metrics (CPU scoring + aggregate) ---
+numpy>=1.26             # Chen et al. pass@k vectorization + bootstrap resampling
+scipy>=1.11             # exact combinatorics / stable log-space binomials if needed
+
+# --- GPU-side OpenAI client (harness <-> vLLM /v1 endpoint) ---
+openai>=1.40            # thin client against the per-shard vLLM OpenAI-compatible server
+
+# --- misc ---
+tqdm                    # progress bars for stage/generate/score/publish drivers
+requests                # vLLM /health polling (serve.wait_healthy) + light HTTP probes

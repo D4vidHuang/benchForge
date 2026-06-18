@@ -1,0 +1,50 @@
+# ---------------------------------------------------------------------------
+# benchForge :: conda / uv-mirror environment (login + controller node)
+# ---------------------------------------------------------------------------
+# A conda/mamba mirror of requirements.txt for the NON-CONTAINER surface: HF
+# staging + publish, manifest/plan logic, CPU scoring driver, metrics, and the
+# Gradio leaderboard Space's load_dataset() startup. It is NOT a GPU env.
+#
+# AUTHORED ON macOS; EXECUTION TARGET = Linux + CUDA + SLURM on TU Delft DAIC.
+# The GPU GENERATE step runs entirely inside the vLLM apptainer SIF
+# (engine.image=nvcr.io/nvidia/vllm:25.09-py3, sm_120) and the CPU SCORE step
+# inside per-benchmark scoring SIFs (pinned python + official harness @ SHA), so
+# this env intentionally carries NO torch, NO vllm, and NO harness packages —
+# they are SIF-frozen, never pip/conda installed. See requirements.txt.
+#
+# Create:
+#   mamba env create -f environment.yml
+#   (or, the uv path mirrored by scripts/setup_env.sh:)
+#   uv venv "$BENCHFORGE_ENV_NAME" && uv pip install -r requirements.txt
+#
+# NOTE on pins: versions match requirements.txt. Loose lower bounds — the
+# controller is not the reproducibility-critical surface; the SIF-pinned
+# harness + model revision shas are. Bump freely.
+# ---------------------------------------------------------------------------
+name: benchforge
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  # --- metrics: numpy/scipy from conda-forge for fast, prebuilt wheels ---
+  - numpy>=1.26
+  - scipy>=1.11
+  # --- Parquet + YAML + utils ---
+  - pyarrow>=15
+  - pyyaml>=6
+  - tqdm
+  - requests
+  - curl                  # serve.wait_healthy / scripts probe the vLLM /health endpoint
+  - git-lfs               # large-folder Hub upload helper on the login node
+  - pip:
+      # --- Hub staging + publish (login/staging node only) ---
+      - huggingface_hub>=0.25
+      - hf_transfer        # accelerates staged download/upload on login nodes
+      - datasets>=2.20
+      # --- GPU-side OpenAI client (harness <-> vLLM /v1 endpoint) ---
+      - openai>=1.40
+      # --- Gradio leaderboard Space component (Space runtime only; not on DAIC) ---
+      # - gradio>=4.44
+      # - gradio_leaderboard
+      # --- DELIBERATELY ABSENT: vllm + per-benchmark harnesses live in SIFs ---

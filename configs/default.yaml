@@ -1,0 +1,150 @@
+# benchForge base config: every key here is a CONFIG KEY default from the BUILD
+# CONTRACT. smoke.yaml / full_v1.yaml are layered ON TOP of this file by the CLI
+# (benchforge.config.load_config deep-merges the override onto this base), so the
+# override files only carry deltas.
+#
+# Paths use ${BENCHFORGE_SCRATCH} which is interpolated at load time
+# (scripts/activate_env.sh must export it first; per-user values live in
+# ~/.benchforge.env). The compute.* block is folded over by
+# benchforge.config.apply_env_overrides(cfg) from ~/.benchforge.env, so the
+# PLACEHOLDER_* values below are inert until a probe resolves them.
+#
+# PLACEHOLDER_* = DAIC-unverified; the inline comment names the probe that
+# resolves it. NEVER hand-edit a PLACEHOLDER to a guessed gres/partition.
+
+run:
+  name: benchforge_v1                    # run.name (scratch run dir = $BENCHFORGE_SCRATCH/<run.name>)
+  seed: 1234                             # run.seed (pinned per shard; passed to vLLM --seed)
+  gpu_hour_budget: 2000                  # run.gpu_hour_budget (hard ceiling; budget stop)
+  max_requeue_per_shard: 5               # run.max_requeue_per_shard (then shard -> failed)
+
+engine:
+  # PRIMARY image: sm_120 Blackwell build, vLLM 0.10.1.1 / CUDA 13. DAIC-UNVERIFIED
+  # until `benchforge smoke` pulls + runs it on a Pro 6000; the resolved DIGEST is
+  # stamped per manifest row (prov.image_digest), not pinned here.
+  image: nvcr.io/nvidia/vllm:25.09-py3   # engine.image (PRIMARY, sm_120; verify via: benchforge smoke)
+  # Stock fallback (>=0.13.x, cu129/130) if the sm_120 image fails the smoke gate.
+  fallback_image: vllm/vllm-openai:latest  # engine.fallback_image
+  dtype: bfloat16                        # engine.dtype (all 4 core models fit 96GB bf16)
+  quantization: none                     # engine.quantization (no quant in v1)
+  max_model_len: 16384                   # engine.max_model_len (vLLM --max-model-len)
+  gpu_memory_utilization: 0.90           # engine.gpu_memory_utilization (vLLM --gpu-memory-utilization)
+  max_num_seqs: 64                       # engine.max_num_seqs (vLLM --max-num-seqs)
+  port: 8000                             # engine.port (one OpenAI-compatible /v1 endpoint per gen shard)
+
+sampling:
+  # greedy = the temp=0 pass@1 HEADLINE across the whole matrix.
+  greedy:
+    temperature: 0.0                     # sampling.greedy.temperature
+    n: 1                                 # sampling.greedy.n
+  # sampled = used only for pass@k (k in {5,10}); REFUSE k when n_samples < k.
+  sampled:
+    temperature: 0.2                     # sampling.sampled.temperature
+    top_p: 0.95                          # sampling.sampled.top_p
+    n: 10                                # sampling.sampled.n
+  max_new_tokens: 1024                   # sampling.max_new_tokens (per completion)
+
+# Core models: Apache-2.0, pinned by HF revision sha at stage time, all fit 96GB bf16.
+# model_revision is resolved + stamped per row by `benchforge stage`; "main" here is
+# the staging hint only (compute runs HF_HUB_OFFLINE=1 against the staged sha).
+models:                                  # models (the 4 core)
+  - id: Qwen/Qwen2.5-Coder-7B-Instruct
+    revision: main                       # resolved -> sha at stage; pinned per row
+  - id: Qwen/Qwen2.5-Coder-14B-Instruct
+    revision: main
+  - id: Qwen/Qwen2.5-Coder-32B-Instruct
+    revision: main
+  - id: Qwen/Qwen3-Coder-30B-A3B-Instruct
+    revision: main
+
+# Optional NON-OSI models: opt-in only, hub_license-tagged, output-SEGREGATED.
+# Llama-3.1-8B is gated -> stage on the login node. Codestral-22B (MNPL) and
+# Llama-3.3-70B (bf16 > 96GB) are EXCLUDED by the contract and not listed.
+models_optional: []                      # models_optional (empty in v1 default)
+
+benchmarks:                              # benchmarks (v1 default airtight set)
+  - humanevalplus                        # evalplus/humanevalplus (Apache-2.0)
+  - mbppplus                             # evalplus/mbppplus (Apache-2.0)
+  - livecodebench                        # livecodebench/code_generation_lite (PINNED release_v6)
+  - cruxeval                             # cruxeval-org/cruxeval (MIT; scenarios cruxeval_i & cruxeval_o)
+
+benchmarks_config:
+  humanevalplus:
+    dataset_id: evalplus/humanevalplus   # benchmarks_config.humanevalplus.dataset_id
+    dataset_revision: main               # benchmarks_config.humanevalplus.dataset_revision (sha-pinned at stage)
+    license: Apache-2.0                  # benchmarks_config.humanevalplus.license
+  mbppplus:
+    dataset_id: evalplus/mbppplus        # benchmarks_config.mbppplus.dataset_id
+    dataset_revision: main               # benchmarks_config.mbppplus.dataset_revision (sha-pinned at stage)
+    license: Apache-2.0                  # benchmarks_config.mbppplus.license
+  livecodebench:
+    dataset_id: livecodebench/code_generation_lite  # benchmarks_config.livecodebench.dataset_id
+    dataset_revision: main               # benchmarks_config.livecodebench.dataset_revision (sha-pinned at stage)
+    license: CC-BY-4.0                   # benchmarks_config.livecodebench.license
+    release: release_v6                  # benchmarks_config.livecodebench.release (PINNED)
+    date_window: per-model               # benchmarks_config.livecodebench.date_window (contamination_flag per model cutoff)
+  cruxeval:
+    dataset_id: cruxeval-org/cruxeval    # benchmarks_config.cruxeval.dataset_id
+    dataset_revision: main               # benchmarks_config.cruxeval.dataset_revision (sha-pinned at stage)
+    license: MIT                         # benchmarks_config.cruxeval.license
+    scenarios:                           # benchmarks_config.cruxeval.scenarios
+      - cruxeval_i                        # input prediction
+      - cruxeval_o                        # output prediction
+
+# Tier-A-extended: OPT-IN only, behind the smoke offline-toolchain readiness gate.
+# Listed here (disabled) so the readiness gate + adapters have a config surface;
+# NOT enumerated by manifest.plan() until enabled.
+benchmarks_extended:
+  enabled: false                         # benchmarks_config gate: flip true only after smoke readiness passes
+  members:
+    bigcodebench:
+      dataset_id: bigcode/bigcodebench   # generation HARD-PINNED vllm/openai backend
+      generation_backend: openai         # gradio/e2b remote backends DISABLED
+      execution_backend: local           # scoring HARD-PINNED --execution local
+    multipl-e:
+      dataset_id: nuprl/MultiPL-E
+    ds1000:
+      dataset_id: xlangai/DS-1000
+
+shard:
+  target_minutes: 10                     # shard.target_minutes (sizes the sample window per shard)
+
+sandbox:
+  # INNER layer of the two-layer sandbox: per-sample multiprocessing.Process +
+  # resource.setrlimit + HARD parent-side wall-clock kill. The OUTER apptainer SIF
+  # + --net none + rlimits are the REAL boundary; the python blacklist is SOFT.
+  rlimit_as_bytes: 30000000000           # sandbox.rlimit_as_bytes (~30 GB RLIMIT_AS per sample proc)
+  rlimit_cpu_seconds: 240                # sandbox.rlimit_cpu_seconds (RLIMIT_CPU)
+  wall_clock_timeout_seconds: 300        # sandbox.wall_clock_timeout_seconds (parent-side kill; > rlimit_cpu)
+  worker_count: 8                        # sandbox.worker_count (parallel sample procs on the score node)
+
+compute:
+  # All PLACEHOLDER_* values are DAIC-unverified. ~/.benchforge.env (folded in by
+  # apply_env_overrides) overrides these once daic_autodetect.sh / sandbox_probe.sh
+  # resolve them. NEVER invent a gres/partition here.
+  gpu_partition: PLACEHOLDER_gpu         # compute.gpu_partition (resolve: scripts/daic_autodetect.sh)
+  cpu_partition: PLACEHOLDER_cpu         # compute.cpu_partition (DISTINCT cpu array partition; daic_autodetect.sh)
+  gres: gpu:PLACEHOLDER_pro6000:1        # compute.gres (one Pro 6000 / task; daic_autodetect.sh)
+  constraint: PLACEHOLDER_sm120          # compute.constraint (sm_120 feature; daic_autodetect.sh)
+  account: PLACEHOLDER_account           # compute.account (daic_autodetect.sh, may be empty)
+  gpu_qos: long                          # compute.gpu_qos (backfill citizenship)
+  cpu_qos: short                         # compute.cpu_qos (distinct CPU score array)
+  nice: 1000000                          # compute.nice (deprioritize; pure backfill)
+  gpu_time: 04:00:00                     # compute.gpu_time (short --time is the only yield lever; preemption DISABLED on DAIC)
+  headroom_gpus: 2                       # compute.headroom_gpus (FREE = live idle Pro 6000 count - this)
+  signal: B:USR1@120                     # compute.signal (trap USR1 -> flush committed + checkpoint -> exit 142 -> requeue)
+
+publish:
+  namespace: D4vidHuang                  # publish.namespace
+  results_repo: D4vidHuang/benchforge-results          # publish.results_repo (per-sample Parquet, Hive-partitioned)
+  leaderboard_repo: D4vidHuang/benchforge-leaderboard  # publish.leaderboard_repo (RECOMPUTED from raw, never a tally)
+  space_repo: D4vidHuang/benchforge-leaderboard-space  # publish.space_repo (Gradio gradio_leaderboard Space)
+  num_workers: 16                        # publish.num_workers (HfApi().upload_large_folder; login node only)
+
+paths:
+  scratch: ${BENCHFORGE_SCRATCH}         # paths.scratch (scratch parent)
+  hf_home: ${BENCHFORGE_SCRATCH}/hf      # paths.hf_home (HF_HOME for staged weights/datasets)
+  sif_dir: ${BENCHFORGE_SCRATCH}/sif     # paths.sif_dir (apptainer SIFs)
+
+offline:
+  hf_hub_offline: 1                      # offline.hf_hub_offline (compute sets HF_HUB_OFFLINE=1 / TRANSFORMERS_OFFLINE=1)

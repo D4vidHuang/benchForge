@@ -1,0 +1,79 @@
+# Full v1 overrides: the production matrix (4 Apache-2.0 core models x 4 airtight
+# benchmarks), run as a pure-backfill GPU generate array + a DISTINCT CPU score
+# array. Layered ON TOP of configs/default.yaml by the CLI, so only deltas appear.
+#
+# Stats reminder (enforced by benchforge.metrics, not here):
+#   * temp=0.0 greedy pass@1 is the HEADLINE across the entire matrix.
+#   * pass@k for k in {5,10} is computed ONLY for shards whose sampling profile
+#     yields n_samples >= k (sampling.sampled.n=10 below), via the unbiased
+#     Chen et al. 2021 estimator; metrics REFUSE k when n < k.
+#   * every published aggregate carries a bootstrap-over-problems 95% CI.
+
+run:
+  name: benchforge-v1                    # production scratch run dir
+  gpu_hour_budget: 2000                  # hard ceiling (explicit; same as base)
+  max_requeue_per_shard: 5               # chronically-failing shard -> failed, surfaced by resubmit_pending.sh
+
+engine:
+  image: nvcr.io/nvidia/vllm:25.09-py3   # PRIMARY sm_120 image (must pass `benchforge smoke` before this run)
+  fallback_image: vllm/vllm-openai:latest
+  max_model_len: 16384
+  gpu_memory_utilization: 0.90
+  max_num_seqs: 64
+
+# Both sampling profiles are live in the full matrix: greedy gives the pass@1
+# headline; sampled (n=10) feeds pass@5 / pass@10 on the subset that requests it.
+sampling:
+  greedy:
+    temperature: 0.0
+    n: 1
+  sampled:
+    temperature: 0.2
+    top_p: 0.95
+    n: 10                                # pass@k subset: enables k in {5,10}
+  max_new_tokens: 1024
+
+# The 4 core Apache-2.0 models, pinned by HF revision sha at stage time.
+models:
+  - id: Qwen/Qwen2.5-Coder-7B-Instruct
+    revision: main
+  - id: Qwen/Qwen2.5-Coder-14B-Instruct
+    revision: main
+  - id: Qwen/Qwen2.5-Coder-32B-Instruct
+    revision: main
+  - id: Qwen/Qwen3-Coder-30B-A3B-Instruct
+    revision: main
+
+models_optional: []                      # opt-in non-OSI models stay off in the default v1 run (output-segregated when enabled)
+
+benchmarks:
+  - humanevalplus
+  - mbppplus
+  - livecodebench
+  - cruxeval
+
+benchmarks_config:
+  livecodebench:
+    release: release_v6                  # PINNED release (explicit; same as base)
+    date_window: per-model               # per-model date window + contamination_flag
+
+benchmarks_extended:
+  enabled: false                         # Tier-A-extended stays opt-in; flip only after its smoke readiness gate
+
+shard:
+  target_minutes: 10                     # ~10-min shards -> good GPU-array parallelism / clean preemption boundaries
+
+compute:
+  # Idle/backfill citizenship: one GPU/task array, deprioritized, short --time.
+  # --array=0-(N-1)%FREE with FREE = live idle Pro 6000 count - headroom_gpus,
+  # sized at submit by scripts/submit.sh. All PLACEHOLDER_* below are overridden
+  # from ~/.benchforge.env once daic_autodetect.sh / sandbox_probe.sh resolve them.
+  gpu_qos: long                          # backfill QOS
+  cpu_qos: short                         # DISTINCT cpu score array QOS
+  nice: 1000000                          # max deprioritization
+  gpu_time: 04:00:00                     # short wall time is the only yield lever (live preemption DISABLED on DAIC)
+  headroom_gpus: 2                       # leave 2 idle Pro 6000s for other users
+  signal: B:USR1@120                     # trap USR1 -> flush committed + checkpoint -> exit 142 -> requeue
+
+offline:
+  hf_hub_offline: 1                      # compute nodes run fully offline against staged scratch

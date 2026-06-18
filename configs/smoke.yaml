@@ -1,0 +1,52 @@
+# Smoke overrides: 1-GPU end-to-end plumbing + readiness validation (~minutes).
+# Layered ON TOP of configs/default.yaml by the CLI, so only differences appear.
+#
+# Purpose of `benchforge smoke`: prove the sm_120 vLLM image actually serves on a
+# Pro 6000, the chat template matches (prompt-diff + chat_template_sha), the
+# apptainer/rlimit sandbox boundary holds, and the GPU-generate -> CPU-score
+# decouple reconciles row counts -- ALL on ONE GPU before any matrix run.
+
+run:
+  name: benchforge-smoke                 # distinct scratch run dir from the full run
+
+engine:
+  # Still the PRIMARY sm_120 image -- smoke is exactly where we prove/disprove it
+  # (and fall back to engine.fallback_image if the pull or serve fails).
+  max_num_seqs: 16                       # smaller in-flight batch for the tiny smoke load
+
+sampling:
+  greedy:
+    temperature: 0.0                     # greedy headline path only
+    n: 1                                 # single completion / task
+  max_new_tokens: 512                    # shorter; smoke just needs valid completions
+
+# Single smallest core model -- identical Qwen2.5-Coder chat template to the full run.
+models:
+  - id: Qwen/Qwen2.5-Coder-7B-Instruct
+    revision: main
+
+models_optional: []                      # no opt-in non-OSI models in smoke
+
+benchmarks:
+  - humanevalplus                        # one airtight benchmark only
+
+# Cap to the first ~10 tasks so the whole decouple runs in minutes on one GPU.
+# manifest.plan() reads sample_cap to clamp the sample window (sample_start=0,
+# sample_end=min(sample_cap, dataset_n)).
+benchmarks_config:
+  humanevalplus:
+    sample_cap: 10                       # first ~10 HumanEval+ tasks
+
+benchmarks_extended:
+  enabled: false                         # extended tier never runs in smoke
+
+shard:
+  target_minutes: 2                      # tiny shard -> a single fast gen + score pass
+
+sandbox:
+  worker_count: 4                        # fewer parallel sample procs for the tiny load
+  wall_clock_timeout_seconds: 120        # shorter cap; smoke tasks are small
+
+compute:
+  headroom_gpus: 0                       # smoke grabs ONE idle GPU; array width forced to 1 at submit
+  gpu_time: 00:30:00                     # half hour is plenty for the smoke pass

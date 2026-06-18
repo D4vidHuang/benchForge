@@ -1,0 +1,58 @@
+# benchForge packaging metadata.
+#
+# Minimal PEP 621 project table so `python -m benchforge.cli ...` resolves the
+# `benchforge` package as an installed (or editable) import root. There is NO
+# console_scripts entry point on purpose: the contract dispatches exclusively
+# through `python -m benchforge.cli <sub>` (mirroring preCal), so the module
+# IS the entry point and we never shadow it with a stale wrapper script.
+#
+# AUTHORED ON macOS / EXECUTION TARGET = Linux + CUDA + SLURM on TU Delft DAIC.
+# Heavy GPU/harness libraries (vllm, the per-benchmark official harnesses) are
+# NOT declared here: they live inside pinned apptainer SIFs, never pip. Only the
+# lightweight login/controller dependencies are listed (see requirements.txt for
+# the authoritative, commented pin list — these mirror it loosely).
+
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "benchforge"
+version = "0.1.0"
+description = "Reproducible GPU-generate / CPU-score code-LLM benchmark suite for TU Delft DAIC RTX Pro 6000 (sm_120) GPUs, published to the Hugging Face Hub under D4vidHuang."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "D4vidHuang" }]
+keywords = ["benchmark", "llm", "code-generation", "vllm", "slurm", "huggingface", "pass@k"]
+
+# Login/controller runtime deps only. Loose lower bounds (the controller is not
+# the reproducibility-critical surface; the SIF-pinned harnesses are). Kept in
+# sync with requirements.txt. vLLM + harnesses are deliberately ABSENT here.
+dependencies = [
+  "huggingface_hub>=0.25",
+  "datasets>=2.20",
+  "pyarrow>=15",
+  "pyyaml>=6",
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "openai>=1.40",
+  "tqdm",
+  "requests",
+]
+
+[project.urls]
+"Results dataset"   = "https://huggingface.co/datasets/D4vidHuang/benchforge-results"
+"Leaderboard"       = "https://huggingface.co/datasets/D4vidHuang/benchforge-leaderboard"
+"Leaderboard Space" = "https://huggingface.co/spaces/D4vidHuang/benchforge-leaderboard-space"
+
+# Discover the `benchforge` package (and its subpackages, e.g. benchforge.harness)
+# from the repo root. No src/ layout — matches the contract's flat module paths.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["benchforge*"]
+
+[tool.setuptools.package-data]
+# Configs/sbatch/scripts are shipped as repo files, not package data; nothing to
+# bundle inside the importable package itself.
+benchforge = []

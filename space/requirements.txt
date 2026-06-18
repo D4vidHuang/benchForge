@@ -1,0 +1,12 @@
+# benchForge leaderboard Space deps — PINNED, mirroring the Open-LLM-Leaderboard /
+# BigCode Models Leaderboard stack so the gradio_leaderboard component renders the
+# published aggregate dataset with search / filter / column-select out of the box.
+#
+# gradio_leaderboard is a 0.0.x custom component tightly coupled to a Gradio 5.x
+# major; pin BOTH (the contract's "pin like preCal pins the TEI image") so a
+# silent Gradio bump can't break the board.
+gradio==5.9.1
+gradio_leaderboard==0.0.13
+datasets>=2.20,<4
+pandas>=2.0
+huggingface_hub>=0.25
