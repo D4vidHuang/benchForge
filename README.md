@@ -18,6 +18,27 @@ The core idea is a **STRICT GPU-generate / CPU-score decouple**:
 benchForge then publishes a per-sample **results dataset** and a deterministically
 **recomputed leaderboard** to the Hugging Face Hub under the `D4vidHuang` namespace.
 
+---
+
+## 🔩 Live results (v1)
+
+A first run is published — **6 models × up to 5 benchmark cells (27 cells)**, run on idle
+DAIC Pro 6000s. Full table + caveats in **[`RESULTS.md`](RESULTS.md)**.
+
+- **Leaderboard:** https://huggingface.co/datasets/D4vidHuang/benchforge-leaderboard
+- **Per-sample results:** https://huggingface.co/datasets/D4vidHuang/benchforge-results
+- **Leaderboard Space:** https://huggingface.co/spaces/D4vidHuang/benchforge-leaderboard-space
+
+Benchmarks: HumanEval+, MBPP+ (EvalPlus), CRUXEval-I/-O, LiveCodeBench (release_v6, with a
+contamination-controlled clean subset). Models: Qwen2.5-Coder 7B/14B/32B, Qwen3-Coder-30B-A3B
+(Apache-2.0), plus non-OSI DeepSeek-Coder-V2-Lite-Instruct and StarCoder2-15B-Instruct
+(license-tagged, `osi_approved=False`).
+
+> **Where the working pipeline lives:** the scripts that actually produced these results are in
+> **[`daic/`](daic/)** (see [`daic/README.md`](daic/README.md)). The `benchforge/` package below is
+> the original design scaffold; its `cli` execution internals are still `NotImplementedError` stubs.
+> Reconciling the two (folding the `daic/` runners into `benchforge.cli`) is tracked future work.
+
 > benchForge is **authored on macOS** but its **execution target is Linux + CUDA +
 > SLURM on DAIC**. The repo runs end-to-end *without* a cluster for everything that
 > does not need a GPU (config loading, planning, metrics, provenance, CLI dispatch,

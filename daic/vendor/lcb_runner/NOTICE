@@ -1,0 +1,8 @@
+Vendored from LiveCodeBench (https://github.com/LiveCodeBench/LiveCodeBench), MIT-style license.
+Files: evaluation/{testing_util,pass_k_utils,compute_code_generation_metrics}.py (+ empty __init__.py).
+Purpose: faithful, dependency-light LiveCodeBench code-generation scoring (codegen_metrics) on an
+offline, docker-less HPC node — the upstream package is not on PyPI and the container has no git,
+so these 4 files are vendored verbatim and used via PYTHONPATH (deps: numpy, tqdm only).
+Fetched from GitHub main, mid-2026 (current upstream HEAD ~ 28fef95ea8c9).
+evaluation/__init__.py is intentionally EMPTIED to avoid importing unvendored sibling modules.
+Dataset scored: livecodebench/code_generation_lite @ revision 503416f80ac447d31f252d8434023786ce45dd0c (release_v6, 1055 problems).

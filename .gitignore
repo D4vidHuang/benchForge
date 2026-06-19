@@ -29,6 +29,12 @@ env/.venv/
 /scratch/
 publish/
 *.log
+*.tar
+
+# Local working dir for the DAIC run (pulled results, built artifacts, local upload venv).
+# The COMMITTED pipeline lives in daic/ — this hidden dir is local scratch only.
+.daic/
+.bf_upload_venv/
 
 # OS / editor cruft
 .DS_Store
